@@ -1,159 +1,124 @@
-// DOM rendering for Letter Snake: the grid, the HUD, the target word,
-// the on-screen pad and the start / pause / game-over screens.
+// Rung Rush screen painting: the ladder rungs, the clock, the keyboard and
+// the end screen. It only touches the DOM — the rules live in ladder.js.
+(function () {
+  'use strict';
 
-var ui = {};
+  var $ = function (id) { return document.getElementById(id); };
 
-function el(id) {
-  return document.getElementById(id);
-}
+  var LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
-// Build the 12x12 grid of cell divs once, then reuse them.
-function buildGrid() {
-  var grid = el("grid");
-  grid.innerHTML = "";
-  var y, x;
-  for (y = 0; y < GRID_SIZE; y++) {
-    for (x = 0; x < GRID_SIZE; x++) {
-      var cell = document.createElement("div");
-      cell.className = "cell";
-      cell.id = "cell-" + x + "-" + y;
-      grid.appendChild(cell);
-    }
+  function buildKeyboard(onLetter, onBackspace, onEnter) {
+    var keys = $('keys');
+    keys.innerHTML = '';
+    LETTERS.forEach(function (ch) {
+      var b = document.createElement('button');
+      b.className = 'key';
+      b.textContent = ch;
+      b.type = 'button';
+      b.addEventListener('click', function () { onLetter(ch); });
+      keys.appendChild(b);
+    });
+    var del = document.createElement('button');
+    del.className = 'key wide'; del.textContent = '⌫ DEL'; del.type = 'button';
+    del.addEventListener('click', onBackspace);
+    keys.appendChild(del);
+    var ent = document.createElement('button');
+    ent.className = 'key wide'; ent.textContent = '⏎ CLIMB'; ent.type = 'button';
+    ent.addEventListener('click', onEnter);
+    keys.appendChild(ent);
   }
-}
 
-function cellEl(x, y) {
-  return el("cell-" + x + "-" + y);
-}
-
-// Paint the board: letters, the gold target tile, the snake with its
-// eaten letters on its body, and the invulnerability flash.
-function renderBoard(board, snake) {
-  var y, x;
-  for (y = 0; y < GRID_SIZE; y++) {
-    for (x = 0; x < GRID_SIZE; x++) {
-      var node = cellEl(x, y);
-      if (!node) continue;
-      node.className = "cell";
-      node.textContent = "";
-      var letter = boardLetterAt(board, x, y);
-      if (letter) {
-        node.textContent = letter;
-        node.classList.add("letter");
-        if (board.targetCell && board.targetCell.x === x && board.targetCell.y === y) {
-          node.classList.add("target");
-        } else {
-          node.classList.add("decoy");
-        }
+  // Paint the climbed rungs. `chain` holds the words so far (start first);
+  // `path` is the solution, used only to light up which letters changed.
+  function paintRungs(chain, current) {
+    var box = $('rungs');
+    box.innerHTML = '';
+    chain.forEach(function (word, idx) {
+      var row = document.createElement('div');
+      row.className = 'rung';
+      var prev = idx > 0 ? chain[idx - 1] : null;
+      for (var i = 0; i < word.length; i++) {
+        var tile = document.createElement('span');
+        tile.className = 'tile';
+        if (prev && prev[i] !== word[i]) tile.className += ' changed';
+        if (idx === chain.length - 1) tile.className += ' current';
+        tile.textContent = word[i];
+        row.appendChild(tile);
       }
+      var lab = document.createElement('span');
+      lab.className = 'rung-label';
+      lab.textContent = idx === 0 ? 'START' : 'rung ' + idx;
+      row.appendChild(lab);
+      box.appendChild(row);
+    });
+    // Ghost row: the target, waiting at the top of the climb.
+    var ghost = document.createElement('div');
+    ghost.className = 'rung';
+    for (var j = 0; j < current.target.length; j++) {
+      var g = document.createElement('span');
+      g.className = 'tile ghost';
+      g.textContent = current.target[j];
+      ghost.appendChild(g);
     }
+    var glab = document.createElement('span');
+    glab.className = 'rung-label';
+    glab.textContent = 'TARGET';
+    ghost.appendChild(glab);
+    box.appendChild(ghost);
   }
-  var i;
-  for (i = 0; i < snake.segments.length; i++) {
-    var seg = snake.segments[i];
-    var node2 = cellEl(seg.x, seg.y);
-    if (!node2) continue;
-    node2.className = "cell snake";
-    node2.textContent = seg.letter || "";
-    if (i === 0) node2.classList.add("head");
-    else node2.classList.add("body");
-    if (snakeIsInvulnerable(snake)) node2.classList.add("flash");
+
+  function paintHud(state) {
+    $('clock').textContent = window.RungRules.formatClock(state.secondsLeft);
+    $('clock').classList.toggle('low', state.secondsLeft <= 30);
+    $('score').textContent = String(state.score);
+    $('ladderNo').textContent = (state.ladderIndex + 1) + '/' + state.ladders.length;
+    $('timerfill').style.width = Math.max(0, state.secondsLeft / window.RungRules.TOTAL_SECONDS * 100) + '%';
+    $('timerfill').classList.toggle('low', state.secondsLeft <= 30);
+    var dots = $('ladderDots');
+    dots.innerHTML = '';
+    state.ladders.forEach(function (lad, i) {
+      var d = document.createElement('span');
+      d.className = 'dot' + (i < state.ladderIndex ? ' done' : i === state.ladderIndex ? ' now' : '');
+      d.textContent = i < state.ladderIndex ? '✓' : String(i + 1);
+      dots.appendChild(d);
+    });
   }
-}
 
-// The big target word: eaten letters green, next letter gold, rest grey.
-function renderTargetWord(word, eatenCount) {
-  var box = el("target-word");
-  box.innerHTML = "";
-  var i;
-  for (i = 0; i < word.length; i++) {
-    var span = document.createElement("span");
-    span.className = "target-letter";
-    span.textContent = word[i];
-    if (i < eatenCount) span.classList.add("eaten");
-    else if (i === eatenCount) span.classList.add("next");
-    else span.classList.add("todo");
-    box.appendChild(span);
+  function paintLadderHead(ladder) {
+    $('startWord').textContent = ladder.start;
+    $('targetWord').textContent = ladder.target;
   }
-}
 
-// Score, lives as hearts, words done, timer bar and best word.
-function renderHud(state, secondsLeft) {
-  el("score").textContent = state.score;
-  var hearts = "";
-  var i;
-  for (i = 0; i < MAX_LIVES; i++) {
-    hearts += i < state.lives ? "♥" : "♡";
+  function showScreen(name) {
+    $('screen-title').classList.toggle('hidden', name !== 'title');
+    $('screen-play').classList.toggle('hidden', name !== 'play');
+    $('screen-end').classList.toggle('hidden', name !== 'end');
   }
-  el("lives").textContent = hearts;
-  el("words-count").textContent = state.wordsDone + " / " + WORDS_PER_ROUND;
-  el("timer-text").textContent = Math.max(0, Math.ceil(secondsLeft)) + "s";
-  var pct = Math.max(0, Math.min(100, (secondsLeft / ROUND_SECONDS) * 100));
-  el("timer-bar").style.width = pct + "%";
-  el("best-word").textContent = state.bestWord ? state.bestWord + " (" + state.bestWordScore + ")" : "—";
-  var list = el("spelled-list");
-  list.innerHTML = "";
-  if (state.wordsSpelled.length === 0) {
-    var none = document.createElement("li");
-    none.textContent = "No words yet — spell your first!";
-    none.className = "empty";
-    list.appendChild(none);
-  } else {
-    for (i = 0; i < state.wordsSpelled.length; i++) {
-      var item = document.createElement("li");
-      item.textContent = "✓ " + state.wordsSpelled[i];
-      list.appendChild(item);
-    }
+
+  function setFeedback(text, kind) {
+    var el = $('feedback');
+    el.textContent = text;
+    el.className = 'feedback' + (kind ? ' ' + kind : '');
   }
-}
 
-// A short banner message over the board (bonus, wrong letter, crash).
-function showMessage(text, kind) {
-  var box = el("message");
-  box.textContent = text;
-  box.className = "message show " + (kind || "");
-  if (ui.messageTimer) clearTimeout(ui.messageTimer);
-  ui.messageTimer = setTimeout(function () {
-    box.className = "message";
-  }, 1600);
-}
+  function paintEnd(state, won) {
+    $('endTitle').textContent = won ? '🏆 YOU DID IT!' : '⏰ TIME RAN OUT!';
+    $('endText').textContent = won
+      ? 'You climbed all ' + state.ladders.length + ' ladders — from ' +
+        state.ladders[0].start + ' to ' + state.ladders[state.ladders.length - 1].target +
+        ' and every stop between.'
+      : 'The clock hit zero on ladder ' + (state.ladderIndex + 1) + ' (' +
+        state.ladders[state.ladderIndex].start + ' → ' +
+        state.ladders[state.ladderIndex].target + '). So close — climb again!';
+    $('endScore').textContent = String(state.score);
+    $('endRungs').textContent = String(state.rungsClimbed);
+    $('endTime').textContent = window.RungRules.formatClock(state.secondsLeft);
+    $('endBest').textContent = String(state.best);
+  }
 
-function hideOverlay(id) {
-  el(id).classList.add("hidden");
-}
-
-function showOverlay(id) {
-  el(id).classList.remove("hidden");
-}
-
-function showStartScreen() {
-  showOverlay("overlay-start");
-  hideOverlay("overlay-over");
-  hideOverlay("overlay-pause");
-}
-
-function showPauseScreen() {
-  showOverlay("overlay-pause");
-}
-
-function hidePauseScreen() {
-  hideOverlay("overlay-pause");
-}
-
-function showGameOverScreen(state) {
-  el("final-score").textContent = state.score;
-  el("over-words").textContent = state.wordsSpelled.length > 0 ? state.wordsSpelled.join(", ") : "None spelled";
-  el("over-best").textContent = state.bestWord ? state.bestWord + " (" + state.bestWordScore + " pts)" : "—";
-  el("over-combo").textContent = "Best combo: x" + state.bestCombo;
-  showOverlay("overlay-over");
-  hideOverlay("overlay-start");
-  hideOverlay("overlay-pause");
-}
-
-// A quick red shake on the whole board after a mistake.
-function shakeBoard() {
-  var grid = el("grid");
-  grid.classList.remove("shake");
-  void grid.offsetWidth;
-  grid.classList.add("shake");
-}
+  window.RungUI = {
+    buildKeyboard: buildKeyboard, paintRungs: paintRungs, paintHud: paintHud,
+    paintLadderHead: paintLadderHead, showScreen: showScreen,
+    setFeedback: setFeedback, paintEnd: paintEnd, $: $
+  };
+})();

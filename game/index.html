@@ -1,101 +1,80 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Letter Snake — a word game</title>
-<link rel="stylesheet" href="style.css">
+<title>Rung Rush — a word ladder race</title>
+<link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <div id="app">
-  <header>
-    <h1>LETTER SNAKE</h1>
-    <p class="tagline">Your tail spells the word — eat the letters in order!</p>
+  <header id="topbar">
+    <div class="brand">🪜 RUNG RUSH</div>
+    <div class="hud">
+      <span class="hud-item">⏱ <b id="clock">4:00</b></span>
+      <span class="hud-item">★ Score <b id="score">0</b></span>
+      <span class="hud-item">Ladder <b id="ladderNo">1/4</b></span>
+    </div>
   </header>
+  <div id="timerbar"><div id="timerfill"></div></div>
 
-  <div id="target-bar">
-    <span class="label">Spell this word:</span>
-    <div id="target-word" aria-label="Target word"></div>
-  </div>
-
-  <div id="hud">
-    <div class="hud-item">Score <strong id="score">0</strong></div>
-    <div class="hud-item">Lives <strong id="lives">♥♥♥</strong></div>
-    <div class="hud-item">Words <strong id="words-count">0 / 5</strong></div>
-    <div class="hud-item">Best word <strong id="best-word">—</strong></div>
-    <div class="hud-item timer">
-      <div id="timer-bar"></div>
-      <span id="timer-text">120s</span>
-    </div>
-  </div>
-
-  <div id="middle">
-    <div id="board-wrap">
-      <div id="grid"></div>
-      <div id="message" class="message"></div>
-    </div>
-    <aside id="side">
-      <h2>Words spelled</h2>
-      <ul id="spelled-list"></ul>
-      <h2>How to play</h2>
-      <ol class="mini-rules">
-        <li>Steer the snake to the <b>gold letter</b> — the next letter of the word.</li>
-        <li>Wrong letters cost a life. Walls and your own tail do too.</li>
-        <li>Spell 5 words before the 120-second timer runs out.</li>
+  <!-- Title / how-to-play screen -->
+  <section id="screen-title" class="screen">
+    <h1>RUNG RUSH</h1>
+    <p class="tagline">Climb from one word to another — changing <b>one letter at a time</b>.</p>
+    <div class="howto">
+      <h2>HOW TO PLAY</h2>
+      <ol>
+        <li>Each ladder gives you a <b>start word</b> and a <b>target word</b>.</li>
+        <li>Type a real word that changes <b>exactly ONE letter</b> of the word below it.</li>
+        <li>Example: <span class="mini-ladder">COLD → CORD → CARD → WARD → WARM</span></li>
+        <li>Climb all <b>4 ladders</b> before the 4-minute clock runs out to win.</li>
+        <li>Stuck? <b>HINT</b> reveals the next rung for 25 points.</li>
       </ol>
-    </aside>
-  </div>
-
-  <div id="pad" aria-label="Arrow pad">
-    <button data-dir="up" aria-label="Up">▲</button>
-    <button data-dir="left" aria-label="Left">◀</button>
-    <button data-dir="down" aria-label="Down">▼</button>
-    <button data-dir="right" aria-label="Right">▶</button>
-  </div>
-  <p class="controls">Arrows / WASD to steer &nbsp;·&nbsp; P pause &nbsp;·&nbsp; R restart &nbsp;·&nbsp; Enter start</p>
-
-  <div id="overlay-start" class="overlay">
-    <div class="panel">
-      <h2>LETTER SNAKE</h2>
-      <p class="twist">Your tail spells the word — eat the letters in order!</p>
-      <p>A snake game where your tail spells the word. Steer around the letter grid and eat the letters of the target word <b>in order</b>.</p>
-      <ul class="rules">
-        <li><b>Gold tile</b> = the next letter you need. Eat it to grow.</li>
-        <li><b>Wrong letter</b> = lose a life. You have 3 hearts.</li>
-        <li><b>Spell 5 words</b> before the 120-second timer ends. Walls and your tail are deadly.</li>
-      </ul>
-      <p class="controls">Steer: Arrow keys / WASD or the on-screen pad &nbsp;·&nbsp; P pause &nbsp;·&nbsp; R restart</p>
-      <button id="start-btn" class="big-btn">▶ Start playing</button>
+      <p class="controls"><b>CONTROLS:</b> type letters on your keyboard, <b>Enter</b> to climb,
+      <b>Backspace</b> to erase — or tap the on-screen letter keys. Mouse works for everything.</p>
+      <p class="twist"><b>THE TWIST:</b> every rung must be a real word, so the ladder you
+      picture in your head is rarely the one the dictionary allows. Plan the whole climb, not just the next step.</p>
     </div>
-  </div>
+    <button id="btnStart" class="bigbtn">▶ START CLIMBING</button>
+    <p class="best">Best score: <b id="bestTitle">0</b></p>
+  </section>
 
-  <div id="overlay-pause" class="overlay hidden">
-    <div class="panel">
-      <h2>Paused</h2>
-      <p>Take a breath. The snake is waiting.</p>
-      <button id="resume-btn" class="big-btn">Resume</button>
-      <button id="restart-btn" class="big-btn secondary">Restart round</button>
+  <!-- Play screen -->
+  <section id="screen-play" class="screen hidden">
+    <div id="ladderHead">
+      <div class="target-box"><span class="lbl">TARGET</span><span id="targetWord" class="bigword">WARM</span></div>
+      <div class="ladder-progress" id="ladderDots"></div>
+      <div class="start-box"><span class="lbl">START</span><span id="startWord" class="bigword">COLD</span></div>
     </div>
-  </div>
+    <div id="rungs"></div>
+    <p id="feedback" class="feedback" aria-live="polite">Type a word one letter away from the last rung.</p>
+    <div id="entryRow">
+      <input id="guess" type="text" maxlength="4" autocomplete="off" autocapitalize="characters"
+             spellcheck="false" placeholder="TYPE A WORD" aria-label="Next word">
+      <button id="btnClimb" class="bigbtn small">CLIMB ⏎</button>
+      <button id="btnHint" class="bigbtn small ghost">💡 HINT −25</button>
+    </div>
+    <div id="keys" aria-label="On-screen keyboard"></div>
+  </section>
 
-  <div id="overlay-over" class="overlay hidden">
-    <div class="panel">
-      <h2>Round over!</h2>
-      <p class="final">Final score: <strong id="final-score">0</strong></p>
-      <p>Words spelled: <strong id="over-words">None spelled</strong></p>
-      <p>Best word: <strong id="over-best">—</strong></p>
-      <p id="over-combo">Best combo: x0</p>
-      <button id="again-btn" class="big-btn">↻ Play again</button>
+  <!-- End screen -->
+  <section id="screen-end" class="screen hidden">
+    <h1 id="endTitle">YOU DID IT!</h1>
+    <p id="endText" class="tagline"></p>
+    <div class="endstats">
+      <div><span class="lbl">SCORE</span><b id="endScore">0</b></div>
+      <div><span class="lbl">RUNGS CLIMBED</span><b id="endRungs">0</b></div>
+      <div><span class="lbl">TIME LEFT</span><b id="endTime">0:00</b></div>
+      <div><span class="lbl">BEST</span><b id="endBest">0</b></div>
     </div>
-  </div>
+    <button id="btnAgain" class="bigbtn">↻ PLAY AGAIN</button>
+  </section>
 </div>
-
-<script src="src/words.js"></script>
-<script src="src/letters.js"></script>
-<script src="src/snake.js"></script>
-<script src="src/board.js"></script>
-<script src="src/scoring.js"></script>
-<script src="src/ui.js"></script>
-<script src="src/main.js"></script>
+<p id="status" role="status" aria-live="polite"></p>
+<script src="./src/words.js"></script>
+<script src="./src/ladder.js"></script>
+<script src="./src/ui.js"></script>
+<script src="./src/game.js"></script>
 </body>
 </html>
